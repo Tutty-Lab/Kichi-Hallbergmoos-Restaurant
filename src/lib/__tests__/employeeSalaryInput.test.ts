@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { draftFrom, draftToEmployee } from '../../components/EmployeesTab';
+import { salaryToMinutes } from '../payroll';
+
+it('defaults new employees to monthly salary and converts comma decimals',()=>{
+ const draft=draftFrom();
+ expect(draft.salaryMode).toBe('pay');
+ const result=draftToEmployee({...draft,name:'Test',monthlySalary:'1390',hourlyRate:'13,90'});
+ expect(result.targetMinutes).toBe(6000);
+ expect(result.weeklyHours).toBeUndefined();
+ expect(result.monthlySalary).toBe(1390);
+});
+it('preserves existing weekly hours until salary mode is chosen',()=>{
+ const draft=draftFrom({id:'test',name:'Test',employmentType:'TEILZEIT',targetMinutes:0,weeklyHours:20});
+ expect(draft.salaryMode).toBe('hours');
+ expect(draftToEmployee(draft).weeklyHours).toBe(20);
+ const converted=draftToEmployee({...draft,salaryMode:'pay',monthlySalary:'603'});
+ expect(converted.weeklyHours).toBeUndefined();
+ expect(converted.targetMinutes).toBe(salaryToMinutes(603,13.9));
+});
+it('explicit hour mode ignores salary left in the other option',()=>{
+ const draft=draftFrom({id:'test',name:'Test',employmentType:'TEILZEIT',targetMinutes:6000,monthlySalary:1390,hourlyRate:13.9});
+ expect(draft.salaryMode).toBe('pay');
+ const result=draftToEmployee({...draft,salaryMode:'hours',unit:'month',hours:'80'});
+ expect(result.targetMinutes).toBe(4800);
+ expect(result.monthlySalary).toBeUndefined();
+ expect(result.weeklyHours).toBeUndefined();
+});

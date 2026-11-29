@@ -61,6 +61,7 @@ type Draft = {
   unit: "week" | "month";
   /** Stunden zur gewählten Einheit, als Text – „40,2" mit Komma ist erlaubt. */
   hours: string;
+  salaryMode: "pay" | "hours";
   monthlySalary: string;
   hourlyRate: string;
   /** „Số ngày làm / tuần": "" = tự động, sonst 1..6 (maxDaysPerWeek). */
@@ -91,7 +92,7 @@ type OtherStore = { storeId: string; shortName: string; employees: readonly Empl
 const hoursText = (n: number) => String(n).replace(".", ",");
 const parseHours = (text: string) => Number(text.trim().replace(",", "."));
 
-function draftFrom(emp?: Employee, partners: PartnerChoice = {}): Draft {
+export function draftFrom(emp?: Employee, partners: PartnerChoice = {}): Draft {
   const available = emp?.availableWeekdays;
   return {
     name: emp?.name ?? "",
@@ -99,6 +100,7 @@ function draftFrom(emp?: Employee, partners: PartnerChoice = {}): Draft {
     station: emp?.station ?? "SERVICE",
     unit: emp?.weeklyHours != null ? "week" : "month",
     hours: emp ? hoursText(emp.weeklyHours ?? Math.round((emp.targetMinutes / 60) * 100) / 100) : "169",
+    salaryMode: !emp || emp.monthlySalary != null ? "pay" : "hours",
     monthlySalary: emp?.monthlySalary != null ? hoursText(emp.monthlySalary) : "",
     hourlyRate: hoursText(emp?.hourlyRate ?? DEFAULT_HOURLY_RATE),
     maxDays: emp?.maxDaysPerWeek ? String(Math.min(6, emp.maxDaysPerWeek)) : "",
@@ -157,11 +159,11 @@ function windowsFromDraft(d: Draft): Employee["preferredWindows"] {
 }
 
 /** Entwurf -> Mitarbeiter-Felder (ohne id). */
-function draftToEmployee(d: Draft): Omit<Employee, "id"> {
+export function draftToEmployee(d: Draft): Omit<Employee, "id"> {
   const hours = Math.max(0, parseHours(d.hours) || 0);
   const amount = parseHours(d.monthlySalary);
   const rate = parseHours(d.hourlyRate);
-  const salaryMode = d.monthlySalary.trim() !== "";
+  const salaryMode = d.salaryMode === "pay";
   const validSalary = Number.isFinite(amount) && amount >= 0 && Number.isFinite(rate) && rate > 0 && Number.isSafeInteger(Math.round(amount / rate * 60));
   const tage = Number(d.maxDays);
   const fixedStart = safeMinutes(d.fixedStart, FIXED_START_DEFAULT);
@@ -175,7 +177,7 @@ function draftToEmployee(d: Draft): Omit<Employee, "id"> {
     // Monats-Soll wird je Monat daraus abgeleitet (contract.ts).
     targetMinutes: salaryMode ? (validSalary ? salaryToMinutes(amount, rate) : 0) : d.unit === "month" ? Math.round(hours * 60) : 0,
     monthlySalary: salaryMode && validSalary ? amount : undefined,
-    hourlyRate: Number.isFinite(rate) && rate > 0 ? rate : undefined,
+    hourlyRate: salaryMode && Number.isFinite(rate) && rate > 0 ? rate : undefined,
     weeklyHours: !salaryMode && d.unit === "week" ? hours : undefined,
     // Ende muss nach Beginn liegen – sonst die feste Schicht ignorieren, statt
     // eine kaputte Zeitspanne zu speichern.
@@ -251,7 +253,7 @@ export function EmployeesTab({ store, allStores }: { store: UseScheduleReturn; a
         </button>
       </div>
       <p className="text-xs text-slate-500 mb-4">
-        Nhập tổng lương tháng và lương giờ (mặc định 13,90 €/h) để quy đổi giờ; bỏ trống lương tháng để nhập giờ trực tiếp. Giờ được chia cho các
+        Chọn Lương: nhập tổng lương tháng, app tự quy đổi giờ với lương giờ mặc định 13,90 €/h (chỉnh trong Cài đặt nâng cao). Chọn Giờ để dùng hợp đồng giờ trực tiếp. Giờ được chia cho các
         tuần rồi cho từng ngày theo hệ số ngày đông. Tháng này quán mở <b>{openDays}</b> ngày, mỗi người tối
         đa 6 ngày liên tiếp và 8 giờ công mỗi ngày. Bấm vào một người để sửa.
       </p>
@@ -590,7 +592,7 @@ function EmployeeSheet({
   const info = splitInfo(monatMin / 60, d.employmentType);
   const rate = parseHours(d.hourlyRate);
   const amount = parseHours(d.monthlySalary);
-  const salaryBad = !Number.isFinite(rate) || rate <= 0 || (d.monthlySalary.trim() !== "" && (!Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(Math.round(amount / rate * 60))));
+  const salaryBad = d.salaryMode === "pay" && (d.monthlySalary.trim() === "" || !Number.isFinite(rate) || rate <= 0 || !Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(Math.round(amount / rate * 60)));
   const shiftMinH = parseHours(d.shiftMin);
   const shiftMaxH = parseHours(d.shiftMax);
   const shiftRangeOff =
@@ -656,30 +658,31 @@ function EmployeeSheet({
                 ]}
               />
             </div>
-            <label className="block">
-              <FieldLabel>Tổng lương tháng (€ brutto)</FieldLabel>
-              <HoursInput value={d.monthlySalary} onChange={v => set("monthlySalary", v)} placeholder="VD 2500; bỏ trống để nhập giờ" unit="€" />
-            </label>
-            <label className="block">
-              <FieldLabel>Lương theo giờ (€/h)</FieldLabel>
-              <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder="13,90" unit="€/h" />
-            </label>
-            {salaryBad && <p role="alert" className="text-sm text-rose-600">Lương tháng phải từ 0; lương giờ phải lớn hơn 0, số tiền hữu hạn.</p>}
-            {d.monthlySalary.trim() !== "" && !salaryBad && <p className="text-sm text-slate-600">
-              {d.monthlySalary} € ÷ {d.hourlyRate} €/h = {(amount / rate).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} giờ (≈ {Math.round(amount / rate)} giờ).
-              Quy đổi tham khảo, không thay thế chấm công thực tế.
-            </p>}
             <div>
+              <FieldLabel>Cách nhập định mức</FieldLabel>
+              <Segmented<Draft["salaryMode"]>
+                value={d.salaryMode}
+                onChange={v => set("salaryMode", v)}
+                options={[{ value: "pay", label: "Lương" }, { value: "hours", label: "Giờ" }]}
+              />
+            </div>
+            {d.salaryMode === "pay" ? <>
+              <label className="block">
+                <FieldLabel>Tổng lương tháng (€ brutto)</FieldLabel>
+                <HoursInput value={d.monthlySalary} onChange={v => set("monthlySalary", v)} placeholder="VD 2500" unit="€" />
+              </label>
+              <p className="text-sm text-slate-600" aria-live="polite">
+                Giờ tháng = lương tháng ÷ {d.hourlyRate} €/h
+                {!salaryBad && <> = <strong>{minutesToShortHours(monatMin)}</strong></>}.
+              </p>
+              {salaryBad && <p role="alert" className="text-sm text-rose-600">Nhập lương tháng từ 0; lương giờ phải lớn hơn 0.</p>}
+            </> : <div>
               <FieldLabel hint={`tháng này ≈ ${minutesToShortHours(monatMin)} · ${info.text}`}>
                 {d.unit === "week" ? "Giờ / tuần" : "Giờ / tháng"}
               </FieldLabel>
-              {d.monthlySalary.trim() !== "" ? <p className="text-sm font-medium">{minutesToShortHours(monatMin)} — tự tính từ lương tháng</p> : <HoursInput
-                value={d.hours}
-                onChange={(v) => set("hours", v)}
-                placeholder={d.unit === "week" ? "VD 39" : "VD 169"}
-              />}
-              {!info.ok && <p className="mt-1 text-xs text-rose-600">{info.text}</p>}
-            </div>
+              <HoursInput value={d.hours} onChange={v => set("hours", v)} placeholder={d.unit === "week" ? "VD 39" : "VD 169"} />
+            </div>}
+            {!info.ok && <p className="mt-1 text-xs text-rose-600">{info.text}</p>}
           </SheetSection>
 
           {/* Nâng cao: alles außer Tên, Hình thức, Bộ phận, Giờ. In der Demo gesperrt. */}
@@ -707,7 +710,11 @@ function EmployeeSheet({
                 )}
                 {/* fieldset disabled sperrt alle Eingaben darin auf einmal. */}
                 <fieldset disabled={!ADVANCED_EDITABLE} className={`space-y-6 ${ADVANCED_EDITABLE ? "" : "opacity-50"}`}>
-                  <SheetSection title="Hợp đồng">
+                  {d.salaryMode === "pay" && <label className="block">
+                    <FieldLabel>Lương theo giờ (€/h)</FieldLabel>
+                    <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder="13,90" unit="€/h" />
+                  </label>}
+                  {d.salaryMode === "hours" && <SheetSection title="Hợp đồng">
                     <div>
                       <FieldLabel>Hợp đồng theo</FieldLabel>
                       <Segmented<Draft["unit"]>
@@ -737,7 +744,7 @@ function EmployeeSheet({
                         ))}
                       </div>
                     </div>
-                  </SheetSection>
+                  </SheetSection>}
 
                   <SheetSection title="Ngày nghỉ cố định">
                     <DayButtons selected={d.daysOff} onToggle={(day) => setD((prev) => ({ ...prev, daysOff: toggle(prev.daysOff, day) }))} />
