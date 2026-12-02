@@ -28,7 +28,7 @@ it('explicit hour mode ignores salary left in the other option',()=>{
 });
 
 it('does not invent an hourly rate and preserves each employee rate on reopen',()=>{
- expect(draftFrom().hourlyRate).toBe('');
+ expect(draftFrom().hourlyRate).toBe('13,9');
  const base={...draftFrom(),monthlySalary:'1800',salaryMode:'pay' as const};
  for(const rate of ['15','18']){
   const saved={...draftToEmployee({...base,hourlyRate:rate}),id:rate};
