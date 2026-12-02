@@ -1,4 +1,4 @@
-import { DEFAULT_HOURLY_RATE, salaryToMinutes } from "../lib/payroll";
+import { salaryToMinutes } from "../lib/payroll";
 import { useMemo, useState } from "react";
 import type { UseScheduleReturn } from "../hooks/useSchedule";
 import type { Employee, EmploymentType, Station } from "../types";
@@ -102,7 +102,7 @@ export function draftFrom(emp?: Employee, partners: PartnerChoice = {}): Draft {
     hours: emp ? hoursText(emp.weeklyHours ?? Math.round((emp.targetMinutes / 60) * 100) / 100) : "169",
     salaryMode: !emp || emp.monthlySalary != null ? "pay" : "hours",
     monthlySalary: emp?.monthlySalary != null ? hoursText(emp.monthlySalary) : "",
-    hourlyRate: hoursText(emp?.hourlyRate ?? DEFAULT_HOURLY_RATE),
+    hourlyRate: emp?.hourlyRate != null ? hoursText(emp.hourlyRate) : "",
     maxDays: emp?.maxDaysPerWeek ? String(Math.min(6, emp.maxDaysPerWeek)) : "",
     daysOff: available && available.length > 0 ? WEEKDAY_ORDER.filter((day) => !available.includes(day)) : [],
     fixed: !!emp?.fixedShift,
@@ -253,7 +253,7 @@ export function EmployeesTab({ store, allStores }: { store: UseScheduleReturn; a
         </button>
       </div>
       <p className="text-xs text-slate-500 mb-4">
-        Chọn Lương: nhập tổng lương tháng, app tự quy đổi giờ với lương giờ mặc định 13,90 €/h (chỉnh trong Cài đặt nâng cao). Chọn Giờ để dùng hợp đồng giờ trực tiếp. Giờ được chia cho các
+        Chọn Lương: nhập tổng lương tháng và lương giờ riêng của từng nhân viên để tự quy đổi giờ. Chọn Giờ để dùng hợp đồng giờ trực tiếp. Giờ được chia cho các
         tuần rồi cho từng ngày theo hệ số ngày đông. Tháng này quán mở <b>{openDays}</b> ngày, mỗi người tối
         đa 6 ngày liên tiếp và 8 giờ công mỗi ngày. Bấm vào một người để sửa.
       </p>
@@ -671,8 +671,12 @@ function EmployeeSheet({
                 <FieldLabel>Tổng lương tháng (€ brutto)</FieldLabel>
                 <HoursInput value={d.monthlySalary} onChange={v => set("monthlySalary", v)} placeholder="VD 2500" unit="€" />
               </label>
+              <label className="block">
+                <FieldLabel>Lương theo giờ (€/h)</FieldLabel>
+                <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder="Nhập lương giờ của nhân viên" unit="€/h" />
+              </label>
               <p className="text-sm text-slate-600" aria-live="polite">
-                Giờ tháng = lương tháng ÷ {d.hourlyRate} €/h
+                Giờ tháng = lương tháng ÷ lương giờ{d.hourlyRate.trim() !== "" && <> ({d.hourlyRate} €/h)</>}
                 {!salaryBad && <> = <strong>{minutesToShortHours(monatMin)}</strong></>}.
               </p>
               {salaryBad && <p role="alert" className="text-sm text-rose-600">Nhập lương tháng từ 0; lương giờ phải lớn hơn 0.</p>}
@@ -710,10 +714,6 @@ function EmployeeSheet({
                 )}
                 {/* fieldset disabled sperrt alle Eingaben darin auf einmal. */}
                 <fieldset disabled={!ADVANCED_EDITABLE} className={`space-y-6 ${ADVANCED_EDITABLE ? "" : "opacity-50"}`}>
-                  {d.salaryMode === "pay" && <label className="block">
-                    <FieldLabel>Lương theo giờ (€/h)</FieldLabel>
-                    <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder="13,90" unit="€/h" />
-                  </label>}
                   {d.salaryMode === "hours" && <SheetSection title="Hợp đồng">
                     <div>
                       <FieldLabel>Hợp đồng theo</FieldLabel>

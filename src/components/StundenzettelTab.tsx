@@ -13,7 +13,7 @@ import {
 } from "../lib/pdf";
 import { chromeIntentUrl, detectInAppBrowser } from "../lib/inAppBrowser";
 import { isScheduleYearAllowed, SCHEDULE_YEAR_RANGE_LABEL } from "../lib/years";
-import { weeksOfMonth } from "../lib/weeks";
+import { weeksOfMonth, type MonthWeek } from "../lib/weeks";
 import { datesOfMonth } from "../lib/demand";
 import { monthLabel } from "../lib/shiftOps";
 
@@ -38,6 +38,7 @@ export function StundenzettelTab({
   mode,
   toolbarLeft,
   toolbarRight,
+  scheduleRange,
 }: {
   stores: UseScheduleReturn[];
   mode: "timesheet" | "schedule";
@@ -45,6 +46,8 @@ export function StundenzettelTab({
   toolbarLeft?: ReactNode;
   /** Zusätzliche Bedienung rechts in der Lịch-Ansicht (Tháng/Tuần/Ngày). */
   toolbarRight?: ReactNode;
+  /** Tuần đang xem trong tab Lịch; khi có sẽ xuất đúng tuần đó. */
+  scheduleRange?: MonthWeek;
 }) {
   // Alle Filialen laufen im selben Monat (der Kopf steuert alle). Monat und
   // Wochen kommen deshalb aus der ersten Filiale; ausgegeben wird je Quán eine
@@ -306,8 +309,8 @@ export function StundenzettelTab({
 
   const onPdfStundenzettel = () => void doPdf(`Stundenzettel_${whoTag}_${monthTag}.pdf`);
   const onPdfSchedule = () => {
-    const range = scheduleRangeFor("month");
-    if (range) void doPdfSchedule(range, `Dienstplan_${whoTag}_thang_${monthTag}.pdf`);
+    const range = scheduleRange ? scheduleRangeFor(scheduleRange.weekStart) : scheduleRangeFor("month");
+    if (range) void doPdfSchedule(range, `Dienstplan_${whoTag}_${scheduleRange ? "tuan_" + scheduleRange.weekStart : "thang_" + monthTag}.pdf`);
   };
 
   // Vùng in KHÔNG được dọn theo sự kiện "afterprint": trên Android sự kiện đó
@@ -357,11 +360,11 @@ export function StundenzettelTab({
             title={
               mode === "timesheet"
                 ? "Bảng chấm công của cả quán, cả tháng"
-                : "Lịch làm việc của cả quán, cả tháng"
+                : scheduleRange ? "Lịch làm việc của tuần đang xem" : "Lịch làm việc của cả quán, cả tháng"
             }
             className="ml-auto shrink-0 rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-700 active:bg-slate-800 disabled:opacity-40"
           >
-            {pdfBusy ? `Đang tạo PDF${pdfProgress ? ` (${pdfProgress})` : "…"}` : "Xuất PDF"}
+            {pdfBusy ? `Đang tạo PDF${pdfProgress ? ` (${pdfProgress})` : "…"}` : mode === "schedule" && scheduleRange ? "Xuất PDF tuần" : "Xuất PDF"}
           </button>
         </div>
       </div>

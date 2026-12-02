@@ -189,6 +189,7 @@ export function ScheduleTab({
         <StundenzettelTab
           stores={[store]}
           mode={mode}
+          scheduleRange={view === "week" ? weeks[Math.min(weekIndex, weeks.length - 1)] : undefined}
           toolbarRight={
             <>
           {view === "week" && weeks.length > 0 && (
