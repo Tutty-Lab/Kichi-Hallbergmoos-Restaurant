@@ -1,4 +1,4 @@
-import { DEFAULT_HOURLY_RATE, salaryToMinutes } from "../lib/payroll";
+import { salaryToMinutes } from "../lib/payroll";
 import { useMemo, useState } from "react";
 import type { UseScheduleReturn } from "../hooks/useSchedule";
 import type { Employee, EmploymentType, Station } from "../types";
@@ -98,11 +98,11 @@ export function draftFrom(emp?: Employee, partners: PartnerChoice = {}): Draft {
     name: emp?.name ?? "",
     employmentType: emp?.employmentType ?? "VOLLZEIT",
     station: emp?.station ?? "SERVICE",
-    unit: emp?.weeklyHours != null ? "week" : "week",
-    hours: emp ? hoursText(emp.weeklyHours ?? Math.round((emp.targetMinutes / 60) * 100) / 100) : "169",
+    unit: emp ? (emp.weeklyHours != null ? "week" : "month") : "week",
+    hours: emp ? hoursText(emp.weeklyHours ?? Math.round((emp.targetMinutes / 60) * 100) / 100) : "",
     salaryMode: !emp || emp.monthlySalary != null ? "pay" : "hours",
     monthlySalary: emp?.monthlySalary != null ? hoursText(emp.monthlySalary) : "",
-    hourlyRate: hoursText(emp?.hourlyRate ?? DEFAULT_HOURLY_RATE),
+    hourlyRate: emp?.hourlyRate != null ? hoursText(emp.hourlyRate) : "",
     maxDays: emp?.maxDaysPerWeek ? String(Math.min(6, emp.maxDaysPerWeek)) : "",
     daysOff: available && available.length > 0 ? WEEKDAY_ORDER.filter((day) => !available.includes(day)) : [],
     fixed: !!emp?.fixedShift,
@@ -162,7 +162,7 @@ function windowsFromDraft(d: Draft): Employee["preferredWindows"] {
 export function draftToEmployee(d: Draft): Omit<Employee, "id"> {
   const hours = Math.max(0, parseHours(d.hours) || 0);
   const amount = parseHours(d.monthlySalary);
-  const rate = parseHours(d.hourlyRate) || DEFAULT_HOURLY_RATE;
+  const rate = parseHours(d.hourlyRate);
   const salaryMode = d.salaryMode === "pay";
   const validSalary = Number.isFinite(amount) && amount >= 0 && Number.isFinite(rate) && rate > 0 && Number.isSafeInteger(Math.round(amount / rate * 60));
   const tage = Number(d.maxDays);
@@ -592,7 +592,7 @@ function EmployeeSheet({
   const info = splitInfo(monatMin / 60, d.employmentType);
   const rate = parseHours(d.hourlyRate);
   const amount = parseHours(d.monthlySalary);
-  const salaryBad = d.salaryMode === "pay" && (d.monthlySalary.trim() === "" || !Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(Math.round(amount / rate * 60)));
+  const salaryBad = d.salaryMode === "pay" && (d.monthlySalary.trim() === "" || d.hourlyRate.trim() === "" || !Number.isFinite(rate) || rate <= 0 || !Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(Math.round(amount / rate * 60)));
   const shiftMinH = parseHours(d.shiftMin);
   const shiftMaxH = parseHours(d.shiftMax);
   const shiftRangeOff =
@@ -662,8 +662,8 @@ function EmployeeSheet({
               <FieldLabel>Cách nhập định mức</FieldLabel>
               <Segmented<Draft["salaryMode"]>
                 value={d.salaryMode}
-                onChange={v => set("salaryMode", v)}
-                options={[{ value: "pay", label: "Lương tháng" }, { value: "hours", label: "Giờ tuần" }]}
+                onChange={v => setD(prev => ({ ...prev, salaryMode: v, ...(v === "hours" ? { unit: "week" as const, hours: prev.unit === "week" ? prev.hours : "" } : {}) }))}
+                options={[{ value: "pay", label: "Lương tháng" }, { value: "hours", label: d.salaryMode === "hours" && d.unit === "month" ? "Giờ tháng (cũ)" : "Giờ tuần" }]}
               />
             </div>
             {d.salaryMode === "pay" ? <>
@@ -673,7 +673,7 @@ function EmployeeSheet({
               </label>
               <label className="block">
                 <FieldLabel>Lương theo giờ riêng (€/h)</FieldLabel>
-                <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder={hoursText(DEFAULT_HOURLY_RATE)} unit="€/h" />
+                <HoursInput value={d.hourlyRate} onChange={v => set("hourlyRate", v)} placeholder="Nhập lương giờ của nhân viên" unit="€/h" />
               </label>
               <p className="text-sm text-slate-600" aria-live="polite">
                 Giờ tháng = lương tháng ÷ lương giờ{d.hourlyRate.trim() !== "" && <> ({d.hourlyRate} €/h)</>}

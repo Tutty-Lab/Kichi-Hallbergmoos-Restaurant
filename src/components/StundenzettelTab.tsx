@@ -82,6 +82,9 @@ export function StundenzettelTab({
     [schedule.year, schedule.month],
   );
 
+  const [printWeek, setPrintWeek] = useState("");
+  const selectedPrintWeek = weeks.find(w => w.weekStart === (printWeek || scheduleRange?.weekStart)) ?? weeks[0];
+
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<string>("");
   /** Lỗi tạo PDF – hiện ngay trên trang (alert bị trình duyệt nhúng chặn). */
@@ -367,6 +370,25 @@ export function StundenzettelTab({
             {pdfBusy ? `Đang tạo PDF${pdfProgress ? ` (${pdfProgress})` : "…"}` : mode === "schedule" && scheduleRange ? "Xuất PDF tuần" : "Xuất PDF"}
           </button>
         </div>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
+        <label className="text-sm font-medium text-slate-700" htmlFor="print-week">In lịch theo tuần</label>
+        <select id="print-week" value={selectedPrintWeek?.weekStart ?? ""}
+          onChange={e => setPrintWeek(e.target.value)}
+          className="min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
+          {weeks.map(w => <option key={w.weekStart} value={w.weekStart}>{w.label}</option>)}
+        </select>
+        <button type="button" disabled={!canExport || !selectedPrintWeek}
+          onClick={() => {
+            if (!selectedPrintWeek) return;
+            const range = scheduleRangeFor(selectedPrintWeek.weekStart);
+            if (range) void doPdfSchedule(range, `Dienstplan_${whoTag}_tuan_${selectedPrintWeek.weekStart}.pdf`);
+          }}
+          className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-40">
+          {pdfBusy ? "Đang tạo PDF…" : "In lịch tuần"}
+        </button>
+        <span className="text-xs text-slate-500">Tải PDF lịch tuần để in. Xuất tuần sẽ khóa lịch tháng.</span>
       </div>
 
       {inApp.inApp && !readyPdf && (

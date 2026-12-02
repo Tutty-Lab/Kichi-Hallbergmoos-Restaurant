@@ -28,11 +28,21 @@ it('explicit hour mode ignores salary left in the other option',()=>{
 });
 
 it('does not invent an hourly rate and preserves each employee rate on reopen',()=>{
- expect(draftFrom().hourlyRate).toBe('13,9');
+ expect(draftFrom().hourlyRate).toBe('');
  const base={...draftFrom(),monthlySalary:'1800',salaryMode:'pay' as const};
  for(const rate of ['15','18']){
   const saved={...draftToEmployee({...base,hourlyRate:rate}),id:rate};
   expect(saved.targetMinutes).toBe(salaryToMinutes(1800,Number(rate)));
   expect(draftFrom(saved).hourlyRate).toBe(rate);
+ }
+});
+
+it('saves 20h and 39h weekly contracts without turning them into monthly hours',()=>{
+ for(const hours of ['20','39']){
+  const saved={...draftToEmployee({...draftFrom(),salaryMode:'hours',unit:'week',hours}),id:hours};
+  expect(saved.weeklyHours).toBe(Number(hours));
+  expect(saved.monthlySalary).toBeUndefined();
+  expect(draftFrom(saved).unit).toBe('week');
+  expect(draftFrom(saved).hours).toBe(hours);
  }
 });
